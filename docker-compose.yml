@@ -1,0 +1,73 @@
+# Local/VPS stack: PostgreSQL + API + website.
+#
+#   docker compose up -d db                 # just the database (for `npm run dev` on your machine)
+#   docker compose up -d --build            # everything
+#   docker compose exec api npm run seed    # first run: create the Super Admin + sample content
+#
+# Before using in production, change POSTGRES_PASSWORD, JWT_ACCESS_SECRET and REVALIDATE_SECRET
+# (or move them into an .env file next to this compose file).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lycos
+      POSTGRES_PASSWORD: lycos_password
+      POSTGRES_DB: lycos
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U lycos -d lycos']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5050
+      DATABASE_URL: postgresql://lycos:lycos_password@db:5432/lycos?schema=public
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:5050}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      # The API calls the website container to purge its cache after admin edits:
+      REVALIDATE_URL: http://web:3000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-secret-at-least-32-chars}
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-change-me-revalidate-secret}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@lycoseducation.com}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@12345}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+    ports:
+      - '5050:5050'
+    volumes:
+      - uploads:/app/uploads
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://api:5050
+        NEXT_PUBLIC_SITE_URL: ${FRONTEND_URL:-http://localhost:3000}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      BACKEND_URL: http://api:5050
+      NEXT_PUBLIC_SITE_URL: ${FRONTEND_URL:-http://localhost:3000}
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-change-me-revalidate-secret}
+    ports:
+      - '3000:3000'
+
+volumes:
+  pgdata:
+  uploads:

@@ -1,0 +1,21 @@
+# Dependencies & builds
+node_modules/
+.next/
+dist/
+out/
+
+# Secrets: never commit real environment files
+.env
+.env.*
+!.env.example
+
+# Runtime data
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/logs/
+*.log
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
